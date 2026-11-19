@@ -30,6 +30,10 @@
             <Setter Property="MinHeight" Value="48" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="SnapsTo" Value="StepValues" />
+            <!-- The value is already shown next to the slider. The default thumb tooltip is a
+                 separate popup window that can outlive the Game Bar widget host and stay on
+                 screen as a floating number after Game Bar closes. -->
+            <Setter Property="IsThumbToolTipEnabled" Value="False" />
         </Style>
     </Page.Resources>
 

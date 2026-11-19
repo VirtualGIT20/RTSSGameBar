@@ -215,7 +215,7 @@ for needle in [
     'Text="RTSS Game Bar"', 'FrameLimitSlider', 'FrameLimitPresetComboBox', 'LimiterTypeComboBox',
     'LimiterEnabledToggle', 'OverlayToggle', 'OsdZoomSlider', 'OsdPositionComboBox',
     'RtssActionButton', 'IntegrationActionButton', 'RefreshButton',
-    'ProfileComboBox', 'ProfileHintText',
+    'ProfileComboBox', 'ProfileHintText', 'IsThumbToolTipEnabled',
     '<Slider ', '<ComboBox ', '<ToggleSwitch ', 'Symbol="Sync"', 'Text="v1.0.3"'
 ]:
     if needle not in widget_xaml:
@@ -285,9 +285,18 @@ for control_name in [
 ]:
     if control_name not in focus_region:
         errors.append('focus order missing control: ' + control_name)
-for forbidden in ['e.Handled = true', 'e.Handled=true', 'Focus(FocusState', 'FocusManager.TryMoveFocus']:
+for forbidden in ['e.Handled = true', 'e.Handled=true', 'FocusManager.TryMoveFocus']:
     if forbidden in widget_cs:
         errors.append('navigation must not consume or redirect input: ' + forbidden)
+# The only allowed programmatic focus is the deterministic controller ingress target. It must
+# remain a single explicit call outside any input handler, never a KeyDown/GettingFocus redirect.
+entry_focus_calls = widget_cs.count('Focus(FocusState')
+if entry_focus_calls > 1:
+    errors.append('navigation must not redirect input: multiple programmatic Focus calls')
+elif entry_focus_calls == 1 and (
+        'private void TryApplyEntryFocus()' not in widget_cs
+        or 'target.Focus(FocusState.Programmatic);' not in widget_cs):
+    errors.append('programmatic focus is not limited to the controller entry target')
 if 'integrationActionRequired' not in widget_cs or '&& !integrationActionRequired' not in widget_cs:
     errors.append('blocking integration state no longer omits RTSS Start/Close')
 if 'SetControlAvailability(controllable);' not in widget_cs or widget_cs.count('UpdateFocusGraph();') < 2:

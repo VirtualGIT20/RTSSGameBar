@@ -30,7 +30,9 @@ All notable public changes to RTSS Game Bar are documented here.
 - The active profile hint is cleared when RTSS stops or is restarted, so a hint from a previous RTSS session cannot survive into the next one.
 - Slow RTSS plugin reads now warn at 400 ms instead of 100 ms, because normal RTSS latency (100-200 ms) was filling `helper.log` with warnings against a 1500 ms read budget.
 - The widget no longer drops the profile list or the active hint when a failed write is rolled back.
-- A transient inability to resolve the game window no longer clears the hinted profile and moves the selection back to Global.
+- A transient failure to inspect the foreground no longer clears the hinted profile and moves the selection back to Global; when the foreground is inspected and no game candidate exists, the hint is cleared, so closing the detected game falls back to Global.
+- The controller entry focus is now deterministic: the widget moves focus to the frame limiter each time it is shown, and the profile selector stays reachable with Up.
+- The frame limiter and OSD size sliders no longer show the default thumb tooltip. Its popup window could remain visible as a floating number after Game Bar closed; the value is still shown next to each slider.
 
 ## 1.0.2 - 2026-09-10
 

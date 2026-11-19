@@ -47,6 +47,8 @@ namespace RTSSGameBar.Widget
         private const string LifecycleLogFileName = "widget-lifecycle.log";
         private string _lastRenderedStatusKey;
         private bool _syncingControls;
+        private bool _entryFocusPending;
+        private bool _visibleState;
 
         private string _selectedProfile = ProtocolConstants.GlobalProfile;
         private bool _manualProfileSelection;
@@ -118,6 +120,8 @@ namespace RTSSGameBar.Widget
                     return;
 
                 ConfigureRefreshTimerForCurrentVisibility();
+                _visibleState = IsCurrentlyVisible();
+                QueueEntryFocus();
             }
             catch (Exception ex)
             {
@@ -296,7 +300,10 @@ namespace RTSSGameBar.Widget
         {
             var renderKey = BuildRenderStatusKey(status);
             if (string.Equals(renderKey, _lastRenderedStatusKey, StringComparison.Ordinal))
+            {
+                TryApplyEntryFocus();
                 return;
+            }
             _lastRenderedStatusKey = renderKey;
 
             if (status == null)
@@ -340,6 +347,7 @@ namespace RTSSGameBar.Widget
                 RtssActionButton.IsEnabled = false;
                 IntegrationActionButton.IsEnabled = false;
                 UpdateFocusGraph();
+                TryApplyEntryFocus();
                 return;
             }
 
@@ -435,6 +443,7 @@ namespace RTSSGameBar.Widget
             }
 
             UpdateFocusGraph();
+            TryApplyEntryFocus();
         }
 
         private static int PresetIndexForFrameLimit(int value)
@@ -691,7 +700,9 @@ namespace RTSSGameBar.Widget
 
         private void UpdateFocusGraph()
         {
-            // Never redirect focus in code. We only update XYFocus neighbors when status changes.
+            // Only XYFocus neighbors are updated when status changes. The single programmatic
+            // focus call in this page is the controller entry target, set once per show by
+            // TryApplyEntryFocus; navigation itself is never redirected from input handlers.
             // When Install/Update is the blocking action, Refresh stays mouse/touch-clickable but is
             // removed from controller/tab focus. Down is anchored on Integration to neutralize a
             // duplicate ingress Down; Up stays native so the user can exit the widget normally.
@@ -744,6 +755,54 @@ namespace RTSSGameBar.Widget
                 enabled[i].XYFocusUp = i > 0 ? enabled[i - 1] : null;
                 enabled[i].XYFocusDown = i + 1 < enabled.Count ? enabled[i + 1] : null;
             }
+        }
+
+        // Game Bar's own ingress target is not reproducible across widget shows, so the widget
+        // sets it explicitly once per show instead of relying on spatial placement.
+        private void QueueEntryFocus()
+        {
+            _entryFocusPending = true;
+            TryApplyEntryFocus();
+        }
+
+        private void TryApplyEntryFocus()
+        {
+            if (!_entryFocusPending || !_isLoaded || !IsCurrentlyVisible())
+                return;
+
+            var target = ResolveEntryFocusTarget();
+            if (target == null)
+            {
+                // Controls are still disabled (helper starting or RTSS not running). ApplyStatus
+                // calls this again after the next render enables them.
+                return;
+            }
+
+            _entryFocusPending = false;
+            var generation = _lifecycleGeneration;
+            _ = DispatchLifecycleAsync("Widget.EntryFocus", generation, () =>
+            {
+                if (!_isLoaded || !IsCurrentlyVisible() || !target.IsEnabled)
+                    return;
+                target.Focus(FocusState.Programmatic);
+            });
+        }
+
+        private Control ResolveEntryFocusTarget()
+        {
+            // The frame limiter is the practical first action because the profile is detected
+            // automatically; the profile selector stays one Up away in the XY chain. When RTSS
+            // controls are disabled, fall back to the action that unblocks the widget.
+            if (FrameLimitSlider.IsEnabled && FrameLimitSlider.Visibility == Visibility.Visible)
+                return FrameLimitSlider;
+
+            foreach (var control in new[] { RtssActionButton, IntegrationActionButton, RefreshButton })
+            {
+                if (control.IsEnabled && control.Visibility == Visibility.Visible)
+                    return control;
+            }
+
+            return null;
         }
 
         private async void RefreshButton_Click(object sender, RoutedEventArgs e)
@@ -1514,9 +1573,15 @@ namespace RTSSGameBar.Widget
 
         private void HandleVisibilityChanged(bool visible, int generation, string source)
         {
+            var becameVisible = visible && !_visibleState;
+            _visibleState = visible;
+
             ConfigureRefreshTimer(visible);
             if (!visible)
                 return;
+
+            if (becameVisible)
+                QueueEntryFocus();
 
             ResetScrollToTop();
             _ = ObserveLifecycleTaskAsync(source + ".Refresh", generation, RefreshStatusAsync(false));

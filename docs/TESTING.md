@@ -6,7 +6,7 @@
 2. Build/sign/install package `1.0.3.0` with a certificate whose Subject is `CN=VirtualGIT20`.
 3. Open Xbox Game Bar and confirm the widget appears as `RTSS Game Bar`.
 4. If the previously installed RTSS plugin is an older development build, confirm Integration shows `Update`, perform the update, and confirm the plugin reports v1.1.0 afterward.
-5. Verify controller navigation through Profile, Frame limiter, Preset, Limiter type, Limiter, Overlay, OSD size, OSD position, RTSS, Integration, and Refresh. Confirm the Profile selector is reachable with Up from Frame limiter and that selecting another profile loads that profile's values.
+5. Verify controller navigation through Profile, Frame limiter, Preset, Limiter type, Limiter, Overlay, OSD size, OSD position, RTSS, Integration, and Refresh. Confirm every show lands on Frame limiter (never on Profile) and that the Profile selector is reachable with Up from Frame limiter; selecting another profile loads that profile's values.
 6. In Install/Update-required state, confirm repeated Down stays on Integration while Up can exit the widget.
 7. Verify native B/Back closes/exits according to Xbox Game Bar behavior.
 8. Test all frame-limit presets and arbitrary slider values.
@@ -18,6 +18,8 @@
 14. Exercise hide/show and Game Bar view teardown/recreation; confirm no `InvalidComObjectException` (`0x80131527`) or `Widget initialization failed` message is produced.
 15. During successful operation, confirm the targeted diagnostic files do not receive per-request success traffic; they should only be created/updated for IPC failures/timeouts or lifecycle exceptions.
 16. Before package uninstall, test Integration -> Remove and confirm the RTSS plugin file is removed.
+17. Start a game that has an RTSS profile, confirm the widget detects and selects it, then close the game and refresh: the widget must fall back to Global and stop showing the closed game's profile.
+18. Drag the Frame limiter and OSD size sliders, close Game Bar while the value is still changing, and confirm no floating value tooltip remains on screen.
 
 ## Static validation
 

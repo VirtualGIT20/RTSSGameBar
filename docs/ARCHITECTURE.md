@@ -29,7 +29,7 @@ RTSS does not expose a public API for "which profile is currently applied to the
 - `profile`: the profile that was explicitly requested by the widget (validated against `EnumProfiles`), with Global fallback.
 - `activeHint`: an advisory match between the enumerated profile names and the executable that most likely owns the game window. Matching is name-based only, so a profile renamed in RTSS produces no hint, and neither does an application whose window belongs to a helper process that RTSS does not hook (for example the Steam client UI, owned by `steamwebhelper.exe`).
 
-The hint is resolved by the helper only during an on-demand status read, never from a background timer or watcher. When the most likely game executable matches an enumerated profile name, the widget preselects it; a manual selection always wins until the running game changes. When the executable is resolved but RTSS has no matching profile, the widget falls back to Global. When the game window cannot be resolved at all (for example a full-screen exclusive game while Game Bar is open), the helper keeps the last resolved hint instead of flapping back to Global, and write responses carry that same hint instead of clearing it.
+The hint is resolved by the helper only during an on-demand status read, never from a background timer or watcher. When the most likely game executable matches an enumerated profile name, the widget preselects it; a manual selection always wins until the running game changes. When the executable is resolved but RTSS has no matching profile, the widget falls back to Global. The helper distinguishes three outcomes: a resolved executable (with or without a matching profile), no game candidate after inspecting the foreground and visible windows, and a failed foreground inspection. Only the last one keeps the last resolved hint (for example a full-screen exclusive game while Game Bar is open); a closed game is a "no game candidate" result and therefore clears the hint and falls back to Global. Write responses carry the same hint instead of clearing it.
 
 Profile-scoped mutations are written to the selected profile only; the limiter-enabled and OSD-visible bits remain global RTSS runtime flags because RTSS does not expose them as profile properties.
 
@@ -53,5 +53,7 @@ The normal state request also reads the native RTSS position and resolves it bac
 ## Focus/input principles
 
 The UI uses a status-aware vertical XYFocus graph built from enabled/visible controls. It does not use custom Gamepad B handling, global PreviewKeyDown interception, GettingFocus redirects, `TryMoveFocus`, or controller-entry debounce.
+
+Game Bar's spatial ingress target is not reproducible across widget shows, so the widget sets it explicitly once per show: the frame limiter receives programmatic focus (the profile is detected automatically), while the profile selector remains one Up away in the XY chain. Entry focus is only queued when the widget transitions to visible, never on periodic refreshes.
 
 When integration Install/Update is blocking normal controls, Refresh is removed from controller/tab focus and Integration self-links only downward. This makes a duplicate downward ingress harmless while leaving upward navigation native so focus can exit the widget.

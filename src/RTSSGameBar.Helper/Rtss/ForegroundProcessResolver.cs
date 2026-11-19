@@ -6,6 +6,24 @@ using System.Runtime.InteropServices;
 namespace RTSSGameBar.Helper.Rtss
 {
     /// <summary>
+    /// Why <see cref="ForegroundProcessResolver.TryGetLikelyGameExecutable(out GameExecutableResolution)"/>
+    /// did or did not return an executable name. The caller must distinguish "no game is running"
+    /// from "the foreground could not be inspected": only the former may clear a previously
+    /// resolved hint.
+    /// </summary>
+    internal enum GameExecutableResolution
+    {
+        /// <summary>A likely game executable was found.</summary>
+        Resolved,
+
+        /// <summary>The foreground and the visible windows were inspected and no game was found.</summary>
+        NoGame,
+
+        /// <summary>The foreground could not be inspected because a platform call failed.</summary>
+        Failed
+    }
+
+    /// <summary>
     /// Best-effort resolution of the executable name that most likely owns the game window.
     /// This is intentionally called only from an on-demand status read (widget refresh), never
     /// from a background thread or timer owned by the helper.
@@ -86,27 +104,52 @@ namespace RTSSGameBar.Helper.Rtss
 
         /// <summary>
         /// Returns the executable file name (for example "game.exe") of the best candidate for the
-        /// running game, or null when it cannot be determined. Never throws.
+        /// running game, or null when none can be determined. Never throws.
         /// </summary>
         public static string TryGetLikelyGameExecutable()
+        {
+            return TryGetLikelyGameExecutable(out _);
+        }
+
+        /// <summary>
+        /// Returns the executable file name of the best candidate for the running game, or null,
+        /// and reports whether the result means "no game" or "inspection failed". Never throws.
+        /// </summary>
+        public static string TryGetLikelyGameExecutable(out GameExecutableResolution resolution)
         {
             try
             {
                 var foreground = GetForegroundWindow();
                 var foregroundName = GetProcessName(foreground);
                 if (!string.IsNullOrEmpty(foregroundName) && !IsExcluded(foregroundName))
+                {
+                    resolution = GameExecutableResolution.Resolved;
                     return foregroundName;
+                }
 
-                return FindLargestVisibleWindowProcess();
+                bool enumerationFailed;
+                var largest = FindLargestVisibleWindowProcess(out enumerationFailed);
+                if (!string.IsNullOrEmpty(largest))
+                {
+                    resolution = GameExecutableResolution.Resolved;
+                    return largest;
+                }
+
+                resolution = enumerationFailed
+                    ? GameExecutableResolution.Failed
+                    : GameExecutableResolution.NoGame;
+                return null;
             }
             catch
             {
+                resolution = GameExecutableResolution.Failed;
                 return null;
             }
         }
 
-        private static string FindLargestVisibleWindowProcess()
+        private static string FindLargestVisibleWindowProcess(out bool failed)
         {
+            failed = false;
             var candidates = new List<KeyValuePair<long, IntPtr>>();
 
             try
@@ -131,6 +174,7 @@ namespace RTSSGameBar.Helper.Rtss
             }
             catch
             {
+                failed = true;
                 return null;
             }
 

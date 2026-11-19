@@ -95,7 +95,7 @@ namespace RTSSGameBar.Helper.Rtss
                     var pluginReadClock = Stopwatch.StartNew();
                     // The foreground executable is resolved only for this on-demand status read.
                     // There is no helper-side timer or background watcher.
-                    var hint = ForegroundProcessResolver.TryGetLikelyGameExecutable();
+                    var hint = ForegroundProcessResolver.TryGetLikelyGameExecutable(out var hintResolution);
                     var state = _plugin.ReadState(profile, hint);
                     pluginReadClock.Stop();
                     // 400 ms is a quarter of the 1500 ms read budget; below that a read is
@@ -103,18 +103,25 @@ namespace RTSSGameBar.Helper.Rtss
                     if (pluginReadClock.ElapsedMilliseconds >= 400)
                         Log.Warn("Slow RTSS plugin state read: " + pluginReadClock.ElapsedMilliseconds + "ms.");
                     ApplyPluginState(status, state);
-                    if (!string.IsNullOrEmpty(hint))
+                    if (hintResolution == GameExecutableResolution.Resolved)
                     {
                         // A resolved executable maps to an empty hint when RTSS has no matching
                         // profile. That is meaningful: the running application has no RTSS profile.
                         _lastActiveProfileHint = state.ActiveProfileHint ?? string.Empty;
                     }
+                    else if (hintResolution == GameExecutableResolution.Failed)
+                    {
+                        // The foreground could not be inspected at all (for example a full-screen
+                        // exclusive game). Keep the last known hint instead of flapping to Global
+                        // because of a temporary detection gap.
+                        status.ActiveProfileHint = _lastActiveProfileHint;
+                    }
                     else
                     {
-                        // The game window could not be resolved (for example a full-screen
-                        // exclusive game). Keep the last known hint instead of reporting
-                        // "no game profile" from a temporary detection gap.
-                        status.ActiveProfileHint = _lastActiveProfileHint;
+                        // No game candidate: the previous game was closed, so its profile must not
+                        // survive. Clear the hint and fall back to Global.
+                        _lastActiveProfileHint = string.Empty;
+                        status.ActiveProfileHint = string.Empty;
                     }
                     status.PluginConnected = true;
                     status.IntegrationState = RtssIntegrationState.Connected;
