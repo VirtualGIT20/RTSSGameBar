@@ -65,7 +65,7 @@ manifest = (ROOT / 'src/RTSSGameBar.Widget/Package.appxmanifest').read_text(enco
 for needle in [
     'Name="VirtualGIT20.RTSSGameBar"',
     'Publisher="CN=VirtualGIT20"',
-    'Version="1.0.3.0"',
+    'Version="1.0.4.0"',
     '<PublisherDisplayName>VirtualGIT20</PublisherDisplayName>',
     'DisplayName="RTSS Game Bar"',
     'Name="microsoft.gameBarUIExtension"',
@@ -88,8 +88,8 @@ assembly_info = (ROOT / 'src/RTSSGameBar.Widget/Properties/AssemblyInfo.cs').rea
 for needle in [
     'AssemblyCompany("VirtualGIT20")',
     'AssemblyProduct("RTSS Game Bar")',
-    'AssemblyVersion("1.0.3.0")',
-    'AssemblyFileVersion("1.0.3.0")',
+    'AssemblyVersion("1.0.4.0")',
+    'AssemblyFileVersion("1.0.4.0")',
 ]:
     if needle not in assembly_info:
         errors.append('widget assembly metadata missing: ' + needle)
@@ -99,17 +99,17 @@ for rel in [
     'src/RTSSGameBar.Helper/RTSSGameBar.Helper.csproj',
 ]:
     text = (ROOT / rel).read_text(encoding='utf-8')
-    for needle in ['<Version>1.0.3</Version>', '<AssemblyVersion>1.0.3.0</AssemblyVersion>',
-                   '<FileVersion>1.0.3.0</FileVersion>', '<Company>VirtualGIT20</Company>',
+    for needle in ['<Version>1.0.4</Version>', '<AssemblyVersion>1.0.4.0</AssemblyVersion>',
+                   '<FileVersion>1.0.4.0</FileVersion>', '<Company>VirtualGIT20</Company>',
                    '<Product>RTSS Game Bar</Product>']:
         if needle not in text:
             errors.append(f'public assembly metadata missing in {rel}: {needle}')
 
 protocol = (ROOT / 'src/RTSSGameBar.Protocol/Protocol.cs').read_text(encoding='utf-8')
 for needle in [
-    'Version = 20', 'RTSSGameBar.v20', 'RTSSGameBar.RTSSPlugin.v7',
-    'RtssPluginProtocolVersion = 7', 'BundledPluginVersion = "1.1.0"',
-    'MiddleLeft = 6', 'MiddleRight = 7', 'SetOsdZoom', 'SetOsdPosition',
+    'Version = 21', 'RTSSGameBar.v21', 'RTSSGameBar.RTSSPlugin.v8',
+    'RtssPluginProtocolVersion = 8', 'BundledPluginVersion = "1.2.0"',
+    'DoubleValue', 'MiddleLeft = 6', 'MiddleRight = 7', 'SetOsdZoom', 'SetOsdPosition',
     'RtssOsdPosition', 'StopRtss', 'InstallIntegration', 'UpdateIntegration',
     'RemoveIntegration', 'RtssIntegrationState', 'PluginUpdateAvailable', 'OsdZoom',
     'AvailableProfiles', 'ActiveProfileHint', 'ProfileMissing'
@@ -134,8 +134,8 @@ for needle in [
         errors.append('helper/integration behavior missing: ' + needle)
 if 'Process.Start(new ProcessStartInfo' in (ROOT / 'src/RTSSGameBar.Helper/Integration/IntegrationManager.cs').read_text(encoding='utf-8'):
     errors.append('integration elevation regressed to Process.Start instead of owner-aware ShellExecuteEx')
-if 'Local\\RTSSGameBar.Helper.v20.Singleton' not in helper_src:
-    errors.append('public helper mutex does not match protocol v20')
+if 'Local\\RTSSGameBar.Helper.v21.Singleton' not in helper_src:
+    errors.append('public helper mutex does not match protocol v21')
 if 'ForegroundProcessResolver.TryGetLikelyGameExecutable' not in (ROOT / 'src/RTSSGameBar.Helper/Rtss/RtssController.cs').read_text(encoding='utf-8'):
     errors.append('profile hint resolution is not wired into the on-demand status read')
 if 'profile_not_supported' in helper_src:
@@ -159,6 +159,11 @@ for needle in ['NamedPipeServerStream.MaxAllowedServerInstances', 'HandleAccepte
 for noisy in ['LogIpc("CONNECTED ', 'LogIpc("DISCONNECTED ', '"RECEIVED session="', '"SENT session="']:
     if noisy in pipe_server:
         errors.append('verbose helper IPC success tracing remains: ' + noisy)
+if 'SetFrameLimit requires DoubleValue' not in pipe_server:
+    errors.append('helper SetFrameLimit no longer requires the decimal frame limit')
+for needle in ['GreatestCommonDivisor', 'frameLimitNumerator / (double)frameLimitDenominator']:
+    if needle not in helper_src:
+        errors.append('fractional frame-limit normalization missing: ' + needle)
 
 setup = (ROOT / 'src/RTSSGameBar.Setup/Setup.cpp').read_text(encoding='utf-8')
 for needle in [
@@ -181,7 +186,7 @@ for needle in ['Debug|x64', 'Release|x64', 'MachineX64', '<PlatformToolset>v145<
     if needle not in setup_project:
         errors.append('native setup project config missing: ' + needle)
 setup_resource = (ROOT / 'src/RTSSGameBar.Setup/RTSSGameBar.Setup.rc').read_text(encoding='utf-8')
-for needle in ['FILEVERSION 1,0,3,0', 'PRODUCTVERSION 1,0,3,0', 'VirtualGIT20', 'RTSS Game Bar Integration Setup']:
+for needle in ['FILEVERSION 1,0,4,0', 'PRODUCTVERSION 1,0,4,0', 'VirtualGIT20', 'RTSS Game Bar Integration Setup']:
     if needle not in setup_resource:
         errors.append('native setup version resource missing: ' + needle)
 setup_manifest = (ROOT / 'src/RTSSGameBar.Setup/app.manifest').read_text(encoding='utf-8')
@@ -191,15 +196,16 @@ for needle in ['requireAdministrator', 'supportedOS', 'RTSSGameBar.Setup']:
 
 plugin = (ROOT / 'src/RTSSGameBar.RTSSPlugin/RTSSGameBarPlugin.cpp').read_text(encoding='utf-8')
 for needle in [
-    'kPluginVersion = "1.1.0"', 'RTSSGameBar.RTSSPlugin.v7', 'PONG|protocol=7',
-    'STATE|protocol=7', 'pluginVersion=%s', 'capabilities=%s', 'GET_STATE',
+    'kPluginVersion = "1.2.0"', 'RTSSGameBar.RTSSPlugin.v8', 'PONG|protocol=8',
+    'STATE|protocol=8', 'pluginVersion=%s', 'capabilities=%s', 'GET_STATE',
     'SET_FRAME_LIMIT|value=', 'SET_SYNC_LIMITER|value=', 'SET_LIMITER_ENABLED|value=',
     'SET_OSD_VISIBLE|value=', 'SET_OSD_ZOOM|value=', 'SET_OSD_POSITION|value=',
     'PositionX', 'PositionY', 'CoordinateSpace', 'SetOsdPositionVerified',
     'ResolveOsdPresetPosition', 'DetectOsdPositionPreset', 'CLOSE_RTSS',
     'GetProcAddress(hooks, "SetProfileProperty")', 'GetProcAddress(hooks, "SaveProfile")',
     'GetProcAddress(hooks, "UpdateProfiles")', 'GetProcAddress(hooks, "SetFlags")',
-    'SetIntPropertyVerified', 'SetFlagVerified', 'ZoomRatio', 'EnumWindows',
+    'SetIntPropertyVerified', 'SetFrameLimitVerified', 'ReadFrameLimitRequest',
+    'FramerateLimitDenominator', 'frameLimitDenominator', 'SetFlagVerified', 'ZoomRatio', 'EnumWindows',
     'GetProcAddress(hooks, "EnumProfiles")', 'EnumerateProfiles', 'FindProfileForHint',
     'profile_not_found', 'UrlEncode', 'UrlDecode'
 ]:
@@ -215,8 +221,8 @@ for needle in [
     'Text="RTSS Game Bar"', 'FrameLimitSlider', 'FrameLimitPresetComboBox', 'LimiterTypeComboBox',
     'LimiterEnabledToggle', 'OverlayToggle', 'OsdZoomSlider', 'OsdPositionComboBox',
     'RtssActionButton', 'IntegrationActionButton', 'RefreshButton',
-    'ProfileComboBox', 'ProfileHintText', 'IsThumbToolTipEnabled',
-    '<Slider ', '<ComboBox ', '<ToggleSwitch ', 'Symbol="Sync"', 'Text="v1.0.3"'
+    'ProfileComboBox', 'ProfileHintText', 'FrameLimitFineToggle', 'IsThumbToolTipEnabled',
+    'IsFocusEngagementEnabled', '<Slider ', '<ComboBox ', '<ToggleSwitch ', 'Symbol="Sync"', 'Text="v1.0.4"'
 ]:
     if needle not in widget_xaml:
         errors.append('controller UI missing: ' + needle)
@@ -230,7 +236,9 @@ for stale in [
     if stale in widget_xaml:
         errors.append('obsolete multi-target controller UI remains: ' + stale)
 for needle in [
-    'QueueFrameLimitAsync', 'FlushFrameLimitAsync', '_frameWriterRunning', '_desiredFrameLimit',
+    'QueueFrameLimitAsync', 'FlushFrameLimitAsync', '_frameWriterRunning', '_desiredFrameLimitMilli',
+    'ApplyFrameLimitStep', 'FrameLimitToMilli', 'NormalizeWholeFrameLimitMilli', 'FormatFrameLimit',
+    'FrameLimitFineToggle_Toggled',
     'SetOsdZoomFromUiAsync', 'FlushOsdZoomAsync', '_zoomWriterRunning', '_desiredOsdZoom',
     'SetOsdPositionAsync', 'OsdPositionComboBox_SelectionChanged', '_syncingControls',
     '_frameCommitGeneration', '_zoomCommitGeneration', 'InstallIntegration', 'UpdateIntegration',
@@ -279,8 +287,8 @@ for needle in [
         errors.append('status-aware focus graph missing: ' + needle)
 focus_region = widget_cs[widget_cs.find('private void UpdateFocusGraph()'):]
 for control_name in [
-    'ProfileComboBox', 'FrameLimitSlider', 'FrameLimitPresetComboBox', 'LimiterTypeComboBox',
-    'LimiterEnabledToggle', 'OverlayToggle', 'OsdZoomSlider', 'OsdPositionComboBox',
+    'ProfileComboBox', 'FrameLimitSlider', 'FrameLimitFineToggle', 'FrameLimitPresetComboBox',
+    'LimiterTypeComboBox', 'LimiterEnabledToggle', 'OverlayToggle', 'OsdZoomSlider', 'OsdPositionComboBox',
     'RtssActionButton', 'IntegrationActionButton', 'RefreshButton'
 ]:
     if control_name not in focus_region:
@@ -447,4 +455,4 @@ if errors:
 
 print('Static checks passed.')
 print(f'Checked {len(xml_files)} XML project/manifest/XAML files.')
-print('RTSS Game Bar v1.0.3: public identity VirtualGIT20.RTSSGameBar; Widget/Helper protocol v20; RTSS plugin v1.1.0 on protocol v7.')
+print('RTSS Game Bar v1.0.4: public identity VirtualGIT20.RTSSGameBar; Widget/Helper protocol v21; RTSS plugin v1.2.0 on protocol v8.')

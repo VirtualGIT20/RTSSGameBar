@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -232,13 +233,15 @@ namespace RTSSGameBar.Helper.Rtss
             }
         }
 
-        public RtssStatus SetFrameLimit(int fps, string profile)
+        public RtssStatus SetFrameLimit(double fps, string profile)
         {
             lock (_sync)
             {
                 EnsureValueRange(fps, 0, 1000, nameof(fps));
                 var state = _plugin.SetFrameLimit(fps, profile);
-                Log.Info("Plugin SetFrameLimit profile=" + Describe(profile) + " requested=" + fps + " readBack=" + state.FrameLimit + ".");
+                Log.Info("Plugin SetFrameLimit profile=" + Describe(profile) +
+                    " requested=" + fps.ToString("0.###", CultureInfo.InvariantCulture) +
+                    " readBack=" + state.FrameLimit.ToString("0.###", CultureInfo.InvariantCulture) + ".");
                 return BuildConnectedStatus(state);
             }
         }
@@ -422,6 +425,12 @@ namespace RTSSGameBar.Helper.Rtss
                     }
                 }
             }
+        }
+
+        private static void EnsureValueRange(double value, double min, double max, string name)
+        {
+            if (double.IsNaN(value) || value < min || value > max)
+                throw new ArgumentOutOfRangeException(name);
         }
 
         private static void EnsureValueRange(int value, int min, int max, string name)

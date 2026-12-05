@@ -260,9 +260,9 @@ namespace RTSSGameBar.Helper.Ipc
                     }
 
                     case RtssCommand.SetFrameLimit:
-                        if (!request.IntValue.HasValue)
-                            return RtssResponse.Fail(request, "missing_value", "SetFrameLimit requires IntValue.");
-                        return WithStatus(request, _rtss.SetFrameLimit(request.IntValue.Value, request.Profile));
+                        if (!request.DoubleValue.HasValue)
+                            return RtssResponse.Fail(request, "missing_value", "SetFrameLimit requires DoubleValue.");
+                        return WithStatus(request, _rtss.SetFrameLimit(request.DoubleValue.Value, request.Profile));
 
                     case RtssCommand.SetLimiterType:
                         if (!request.IntValue.HasValue)

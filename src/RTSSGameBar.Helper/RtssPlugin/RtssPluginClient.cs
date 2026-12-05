@@ -19,11 +19,24 @@ namespace RTSSGameBar.Helper.RtssPlugin
             return ParseState(Send(command.ToString(), timeoutMilliseconds));
         }
 
-        public RtssPluginState SetFrameLimit(int fps, string profile, int timeoutMilliseconds = 2200)
+        public RtssPluginState SetFrameLimit(double fps, string profile, int timeoutMilliseconds = 2500)
         {
-            if (fps < 0 || fps > 1000)
+            if (double.IsNaN(fps) || fps < 0 || fps > 1000)
                 throw new ArgumentOutOfRangeException(nameof(fps));
-            return ParseState(Send(WithProfile("SET_FRAME_LIMIT", profile) + "|value=" + fps.ToString(CultureInfo.InvariantCulture), timeoutMilliseconds));
+
+            // RTSS stores the limit as a numerator/denominator pair. Normalize to thousandths
+            // and reduce so whole FPS values stay as 60/1 instead of 60000/1000.
+            var numerator = (int)Math.Round(fps * 1000, MidpointRounding.AwayFromZero);
+            var denominator = 1000;
+            var divisor = GreatestCommonDivisor(numerator, denominator);
+            numerator /= divisor;
+            denominator /= divisor;
+
+            return ParseState(Send(
+                WithProfile("SET_FRAME_LIMIT", profile) +
+                "|value=" + numerator.ToString(CultureInfo.InvariantCulture) +
+                "|denominator=" + denominator.ToString(CultureInfo.InvariantCulture),
+                timeoutMilliseconds));
         }
 
         public RtssPluginState SetLimiterType(RtssLimiterType limiterType, string profile, int timeoutMilliseconds = 2200)
@@ -89,14 +102,17 @@ namespace RTSSGameBar.Helper.RtssPlugin
 
             var fields = ParseFields(response);
             ValidateProtocol(fields);
-            var frameLimit = GetRequiredInt(fields, "frameLimit");
+            var frameLimitNumerator = GetRequiredInt(fields, "frameLimit");
+            var frameLimitDenominator = GetRequiredInt(fields, "frameLimitDenominator");
+            if (frameLimitDenominator <= 0)
+                throw new InvalidOperationException("RTSS plugin returned an invalid frameLimitDenominator.");
             var syncLimiter = GetRequiredInt(fields, "syncLimiter");
             var zoomRatio = GetRequiredInt(fields, "zoomRatio");
             var positionPreset = GetRequiredInt(fields, "positionPreset");
 
             var state = new RtssPluginState
             {
-                FrameLimit = frameLimit,
+                FrameLimit = frameLimitNumerator / (double)frameLimitDenominator,
                 SyncLimiter = syncLimiter,
                 OsdZoom = zoomRatio,
                 OsdPosition = positionPreset >= 0 && positionPreset <= 7 ? (RtssOsdPosition?)positionPreset : null,
@@ -239,11 +255,25 @@ namespace RTSSGameBar.Helper.RtssPlugin
             return fields.TryGetValue(key, out text)
                 && uint.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
         }
+
+        private static int GreatestCommonDivisor(int left, int right)
+        {
+            left = Math.Abs(left);
+            right = Math.Abs(right);
+            while (right != 0)
+            {
+                var remainder = left % right;
+                left = right;
+                right = remainder;
+            }
+            return left == 0 ? 1 : left;
+        }
     }
 
     internal sealed class RtssPluginState
     {
-        public int FrameLimit { get; set; }
+        // Decimal FPS; RTSS stores the underlying value as numerator/denominator.
+        public double FrameLimit { get; set; }
         public int SyncLimiter { get; set; }
         public int OsdZoom { get; set; }
         public RtssOsdPosition? OsdPosition { get; set; }

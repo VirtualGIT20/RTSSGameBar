@@ -2,6 +2,27 @@
 
 All notable public changes to RTSS Game Bar are documented here.
 
+## 1.0.4 - 2026-12-05
+
+### Added
+
+- Fractional frame limits: the widget now shows and edits limits such as `59.997 FPS` instead of clamping them to `1000`. RTSS stores the value as `Limit`/`LimitDenominator`, and the widget round-trips the same numerator/denominator pair.
+- A `Fine step` toggle next to the frame limiter switches the slider between the normal 1 FPS step and a 0.001 FPS step. The main slider remains a normal integer slider by default; when the fine step is off, a fractional value moves to the adjacent whole FPS instead of rounding up past it.
+
+### Changed
+
+- Widget/Helper IPC moved to protocol v21 on `RTSSGameBar.v21`.
+- RTSS plugin IPC moved to protocol v8 on `RTSSGameBar.RTSSPlugin.v8`; the bundled plugin is now v1.2.0 and must be updated from the widget after upgrading.
+- Frame-limit writes send a numerator and a denominator. The helper normalizes the requested FPS to thousandths and reduces it by GCD, so `60.0` is written as `60/1` and `59.997` as `59997/1000`.
+- The plugin writes `FramerateLimitDenominator` before `FramerateLimit`, saves, updates, reloads, and verifies the effective ratio, accepting RTSS fraction reduction.
+- Frame-limit presets still target whole FPS values; selecting a preset clears any fractional part.
+- The frame limiter and OSD size sliders no longer require pressing A to engage. Left/Right adjusts the value as soon as the slider has focus, while Up/Down still leaves the control.
+
+### Fixed
+
+- A fractional RTSS limit no longer appears as an out-of-range value in the widget.
+- The `Limiter`, `Overlay`, and `Fine step` switches are vertically centered with their labels instead of sitting a few pixels too high.
+
 ## 1.0.3 - 2026-10-24
 
 ### Added

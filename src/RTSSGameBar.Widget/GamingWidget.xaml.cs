@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Gaming.XboxGameBar;
@@ -32,8 +33,8 @@ namespace RTSSGameBar.Widget
         private bool _frameWriterRunning;
         private bool _zoomCommitPending;
         private bool _zoomWriterRunning;
-        private int _committedFrameLimit = 60;
-        private int _desiredFrameLimit = 60;
+        private int _committedFrameLimitMilli = 60000;
+        private int _desiredFrameLimitMilli = 60000;
         private int _committedOsdZoom = 1;
         private int _desiredOsdZoom = 1;
         private bool _widgetVisibilityHooked;
@@ -284,9 +285,9 @@ namespace RTSSGameBar.Widget
         {
             if (status?.FrameLimit != null)
             {
-                _committedFrameLimit = status.FrameLimit.Value;
+                _committedFrameLimitMilli = FrameLimitToMilli(status.FrameLimit.Value);
                 if (!_frameCommitPending && !_frameWriterRunning)
-                    _desiredFrameLimit = _committedFrameLimit;
+                    _desiredFrameLimitMilli = _committedFrameLimitMilli;
             }
             if (status?.OsdZoom != null)
             {
@@ -365,7 +366,7 @@ namespace RTSSGameBar.Widget
                 {
                     var frameLimit = Math.Max(0, Math.Min(1000, status.FrameLimit.Value));
                     FrameLimitSlider.Value = frameLimit;
-                    FrameLimitValueText.Text = frameLimit == 0 ? "Unlimited" : frameLimit + " FPS";
+                    FrameLimitValueText.Text = FormatFrameLimit(frameLimit);
                     FrameLimitPresetComboBox.SelectedIndex = PresetIndexForFrameLimit(frameLimit);
                 }
                 else
@@ -446,9 +447,14 @@ namespace RTSSGameBar.Widget
             TryApplyEntryFocus();
         }
 
-        private static int PresetIndexForFrameLimit(int value)
+        private static int PresetIndexForFrameLimit(double value)
         {
-            switch (value)
+            var rounded = (int)Math.Round(value, MidpointRounding.AwayFromZero);
+            // A fractional limit (for example 59.997) does not match an integer preset.
+            if (Math.Abs(value - rounded) > 0.0005)
+                return -1;
+
+            switch (rounded)
             {
                 case 0: return 0;
                 case 30: return 1;
@@ -464,6 +470,41 @@ namespace RTSSGameBar.Widget
             }
         }
 
+        private static int FrameLimitToMilli(double fps)
+        {
+            return (int)Math.Round(
+                Math.Max(0, Math.Min(1000, fps)) * 1000,
+                MidpointRounding.AwayFromZero);
+        }
+
+        private static int NormalizeWholeFrameLimitMilli(double newValue, int currentMilli)
+        {
+            // With the fine step off the slider snaps to whole FPS (SnapsTo=StepValues).
+            // A fractional current value (for example 59.997 loaded from RTSS) would therefore
+            // jump to 61 on the first Right press: 59.997 + 1 snaps to 61. A single step must
+            // instead move to the adjacent whole FPS in the direction of the move (59.997 -> 60).
+            // Larger jumps, such as a mouse drag, keep the value the user picked.
+            var current = currentMilli / 1000.0;
+            var delta = newValue - current;
+            if (Math.Abs(delta) < 0.0005)
+                return currentMilli;
+
+            var whole = Math.Round(newValue, MidpointRounding.AwayFromZero);
+            if (currentMilli % 1000 != 0 && Math.Abs(delta) < 1.5)
+                whole = delta > 0 ? Math.Ceiling(current) : Math.Floor(current);
+            whole = Math.Max(0, Math.Min(1000, whole));
+            return (int)whole * 1000;
+        }
+
+        private string FormatFrameLimit(double fps)
+        {
+            if (fps <= 0)
+                return "Unlimited";
+
+            var format = FrameLimitFineToggle.IsOn ? "0.000" : "0.###";
+            return fps.ToString(format, CultureInfo.InvariantCulture) + " FPS";
+        }
+
         private string BuildRenderStatusKey(RtssStatus status)
         {
             if (status == null)
@@ -476,7 +517,7 @@ namespace RTSSGameBar.Widget
                 status.PluginConnected,
                 status.PluginUpdateAvailable,
                 status.IntegrationState,
-                status.FrameLimit,
+                status.FrameLimit.HasValue ? FrameLimitToMilli(status.FrameLimit.Value) : -1,
                 status.LimiterType,
                 status.LimiterEnabled,
                 status.OverlayVisible,
@@ -496,6 +537,7 @@ namespace RTSSGameBar.Widget
         {
             ProfileComboBox.IsEnabled = controllable;
             FrameLimitSlider.IsEnabled = controllable;
+            FrameLimitFineToggle.IsEnabled = controllable;
             FrameLimitPresetComboBox.IsEnabled = controllable;
             LimiterTypeComboBox.IsEnabled = controllable;
             LimiterEnabledToggle.IsEnabled = controllable;
@@ -718,6 +760,7 @@ namespace RTSSGameBar.Widget
             {
                 ProfileComboBox,
                 FrameLimitSlider,
+                FrameLimitFineToggle,
                 FrameLimitPresetComboBox,
                 LimiterTypeComboBox,
                 LimiterEnabledToggle,
@@ -996,8 +1039,43 @@ namespace RTSSGameBar.Widget
             if (_syncingControls || _status?.FrameLimit == null || !FrameLimitSlider.IsEnabled)
                 return;
 
-            var value = Math.Max(0, Math.Min(1000, (int)Math.Round(e.NewValue)));
-            await QueueFrameLimitAsync(value);
+            var value = Math.Max(0, Math.Min(1000, e.NewValue));
+            // Normal mode snaps to whole FPS; the fine-step toggle enables thousandths.
+            var currentMilli = (_frameCommitPending || _frameWriterRunning)
+                ? _desiredFrameLimitMilli
+                : FrameLimitToMilli(_status.FrameLimit.Value);
+            var milli = FrameLimitFineToggle.IsOn
+                ? (int)Math.Round(value * 1000, MidpointRounding.AwayFromZero)
+                : NormalizeWholeFrameLimitMilli(value, currentMilli);
+            await QueueFrameLimitAsync(milli);
+        }
+
+        private void FrameLimitFineToggle_Toggled(object sender, RoutedEventArgs e)
+        {
+            ApplyFrameLimitStep();
+        }
+
+        private void ApplyFrameLimitStep()
+        {
+            var fine = FrameLimitFineToggle.IsOn;
+            FrameLimitSlider.StepFrequency = fine ? 0.001 : 1;
+            FrameLimitSlider.SmallChange = fine ? 0.001 : 1;
+            FrameLimitSlider.LargeChange = fine ? 0.01 : 10;
+
+            if (_status?.FrameLimit == null)
+                return;
+
+            // Re-apply the exact value so switching modes does not snap or write anything.
+            _syncingControls = true;
+            try
+            {
+                FrameLimitSlider.Value = Math.Max(0, Math.Min(1000, _status.FrameLimit.Value));
+            }
+            finally
+            {
+                _syncingControls = false;
+            }
+            FrameLimitValueText.Text = FormatFrameLimit(_status.FrameLimit.Value);
         }
 
         private async void FrameLimitPresetComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1008,7 +1086,7 @@ namespace RTSSGameBar.Widget
             var item = FrameLimitPresetComboBox.SelectedItem as ComboBoxItem;
             int fps;
             if (item != null && int.TryParse(item.Tag?.ToString(), out fps))
-                await CommitFrameLimitImmediateAsync(fps);
+                await CommitFrameLimitImmediateAsync(fps * 1000);
         }
 
         private async void LimiterTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1069,7 +1147,7 @@ namespace RTSSGameBar.Widget
             await SetOsdPositionAsync(position);
         }
 
-        private async Task QueueFrameLimitAsync(int value)
+        private async Task QueueFrameLimitAsync(int milliFps)
         {
             if (_status?.FrameLimit == null || !FrameLimitSlider.IsEnabled)
                 return;
@@ -1077,14 +1155,14 @@ namespace RTSSGameBar.Widget
             // While a write is pending/in flight, the UI's desired value is authoritative.
             // Never base a repeated Slider move on an older read-back that can arrive meanwhile.
             var current = (_frameCommitPending || _frameWriterRunning)
-                ? _desiredFrameLimit
-                : _status.FrameLimit.Value;
-            var next = Math.Max(0, Math.Min(1000, value));
+                ? _desiredFrameLimitMilli
+                : FrameLimitToMilli(_status.FrameLimit.Value);
+            var next = Math.Max(0, Math.Min(1000000, milliFps));
             if (next == current)
                 return;
 
-            _desiredFrameLimit = next;
-            _status.FrameLimit = next;
+            _desiredFrameLimitMilli = next;
+            _status.FrameLimit = next / 1000.0;
             ApplyStatus(_status);
 
             // Debounce physical repeat/drag bursts. UI changes immediately, but RTSS only gets
@@ -1099,14 +1177,14 @@ namespace RTSSGameBar.Widget
             await FlushFrameLimitAsync();
         }
 
-        private async Task CommitFrameLimitImmediateAsync(int value)
+        private async Task CommitFrameLimitImmediateAsync(int milliFps)
         {
             ++_frameCommitGeneration;
             _frameCommitPending = false;
-            _desiredFrameLimit = value;
+            _desiredFrameLimitMilli = milliFps;
             if (_status != null)
             {
-                _status.FrameLimit = value;
+                _status.FrameLimit = milliFps / 1000.0;
                 ApplyStatus(_status);
             }
             await FlushFrameLimitAsync();
@@ -1125,11 +1203,11 @@ namespace RTSSGameBar.Widget
                 // the value during a write, keep showing the desired value and send the newest
                 // value next (after its debounce has expired). Older responses never overwrite it.
                 // The profile guard stops the loop if the user switches profile mid-write.
-                while (!_frameCommitPending && IsSameProfile(profile, _selectedProfile) && _desiredFrameLimit != _committedFrameLimit)
+                while (!_frameCommitPending && IsSameProfile(profile, _selectedProfile) && _desiredFrameLimitMilli != _committedFrameLimitMilli)
                 {
-                    var target = _desiredFrameLimit;
+                    var target = _desiredFrameLimitMilli;
                     var success = await ExecuteCommandAsync(
-                        new RtssRequest { Command = RtssCommand.SetFrameLimit, IntValue = target },
+                        new RtssRequest { Command = RtssCommand.SetFrameLimit, DoubleValue = target / 1000.0 },
                         null,
                         "Applying frame limit…",
                         false,
@@ -1140,10 +1218,10 @@ namespace RTSSGameBar.Widget
                     {
                         ++_frameCommitGeneration;
                         _frameCommitPending = false;
-                        _desiredFrameLimit = _committedFrameLimit;
+                        _desiredFrameLimitMilli = _committedFrameLimitMilli;
                         if (_status != null)
                         {
-                            _status.FrameLimit = _committedFrameLimit;
+                            _status.FrameLimit = _committedFrameLimitMilli / 1000.0;
                             ApplyStatus(_status);
                         }
                         break;
@@ -1152,11 +1230,11 @@ namespace RTSSGameBar.Widget
                     if (!IsSameProfile(profile, _selectedProfile))
                         break;
 
-                    _committedFrameLimit = target;
+                    _committedFrameLimitMilli = target;
                     if (_status != null)
                     {
                         // A newer Slider value may have arrived while this target was being written.
-                        _status.FrameLimit = _desiredFrameLimit;
+                        _status.FrameLimit = _desiredFrameLimitMilli / 1000.0;
                         ApplyStatus(_status);
                     }
                 }

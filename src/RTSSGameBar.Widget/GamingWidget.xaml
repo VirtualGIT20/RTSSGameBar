@@ -21,8 +21,12 @@
             <Setter Property="HorizontalAlignment" Value="Stretch" />
         </Style>
         <Style x:Key="ControllerToggleStyle" TargetType="ToggleSwitch">
-            <Setter Property="MinHeight" Value="48" />
+            <!-- The default ToggleSwitch template top-aligns its 32px content inside the
+                 control. Keeping a 48px MinHeight here would leave the switch 8px above the
+                 vertically centered label, so the height lives on the row Grid instead. -->
             <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="OnContent" Value="ON" />
             <Setter Property="OffContent" Value="OFF" />
         </Style>
@@ -30,6 +34,10 @@
             <Setter Property="MinHeight" Value="48" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="SnapsTo" Value="StepValues" />
+            <!-- Slider focus engagement defaults to On and would require pressing A before the
+                 D-pad moves the value. Turning it off lets Left/Right adjust the slider as soon
+                 as it has focus; the vertical focus graph still lets Up/Down leave the control. -->
+            <Setter Property="IsFocusEngagementEnabled" Value="False" />
             <!-- The value is already shown next to the slider. The default thumb tooltip is a
                  separate popup window that can outlive the Game Bar widget host and stay on
                  screen as a floating number after Game Bar closes. -->
@@ -59,7 +67,7 @@
                         <Image Source="Assets/Square44x44Logo.png" Width="34" Height="34" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
                             <TextBlock Text="RTSS Game Bar" FontSize="24" FontWeight="SemiBold" />
-                            <TextBlock Text="v1.0.3" Opacity="0.66" FontSize="13" />
+                            <TextBlock Text="v1.0.4" Opacity="0.66" FontSize="13" />
                         </StackPanel>
                     </Grid>
 
@@ -124,11 +132,13 @@
                         <StackPanel Spacing="12">
                             <TextBlock Text="Frame limiter" FontSize="18" FontWeight="SemiBold" />
 
-                            <!-- One native focus target: Left/Right changes the value directly. -->
+                            <!-- The slider is the primary controller target. Left/Right changes the
+                                 value directly; the fine-step toggle below switches the step
+                                 between 1 FPS and 0.001 FPS. -->
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="94" />
+                                    <ColumnDefinition Width="118" />
                                 </Grid.ColumnDefinitions>
                                 <Slider x:Name="FrameLimitSlider"
                                         Grid.Column="0"
@@ -144,6 +154,16 @@
                                            HorizontalAlignment="Right"
                                            FontSize="17"
                                            FontWeight="SemiBold" />
+                            </Grid>
+
+                            <Grid ColumnSpacing="14" MinHeight="48">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="230"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Fine step (0.001 FPS)" VerticalAlignment="Center" FontSize="16" />
+                                <ToggleSwitch x:Name="FrameLimitFineToggle"
+                                              Grid.Column="1"
+                                              Style="{StaticResource ControllerToggleStyle}"
+                                              Toggled="FrameLimitFineToggle_Toggled"
+                                              AutomationProperties.Name="Fine frame limiter step" />
                             </Grid>
 
                             <!-- A single controller stop replaces the five-preset focus row. -->
@@ -186,7 +206,7 @@
                                 </ComboBox>
                             </Grid>
 
-                            <Grid ColumnSpacing="14">
+                            <Grid ColumnSpacing="14" MinHeight="48">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="230"/></Grid.ColumnDefinitions>
                                 <TextBlock Text="Limiter" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" />
                                 <ToggleSwitch x:Name="LimiterEnabledToggle"
@@ -205,7 +225,7 @@
                             BorderThickness="1">
                         <StackPanel Spacing="12">
                             <TextBlock Text="OSD" FontSize="18" FontWeight="SemiBold" />
-                            <Grid ColumnSpacing="14">
+                            <Grid ColumnSpacing="14" MinHeight="48">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="230"/></Grid.ColumnDefinitions>
                                 <TextBlock Text="Overlay" VerticalAlignment="Center" FontSize="16" />
                                 <ToggleSwitch x:Name="OverlayToggle"

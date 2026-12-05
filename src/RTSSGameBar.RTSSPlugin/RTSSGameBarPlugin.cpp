@@ -10,9 +10,9 @@
 
 namespace
 {
-    const char* kPipePath = "\\\\.\\pipe\\RTSSGameBar.RTSSPlugin.v7";
+    const char* kPipePath = "\\\\.\\pipe\\RTSSGameBar.RTSSPlugin.v8";
     const char* kLogName = "RTSSGameBar-RTSSPlugin.log";
-    const char* kPluginVersion = "1.1.0";
+    const char* kPluginVersion = "1.2.0";
     const char* kCapabilities = "state,profiles,frameLimit,limiterType,limiterEnabled,osdVisible,osdZoom,osdPosition,closeRtss";
     const DWORD kFlagOsdVisible = 1u;
     const DWORD kFlagLimiterDisabled = 4u;
@@ -181,7 +181,7 @@ namespace
         const char* hostName = strrchr(hostPath, '\\');
         hostName = hostName ? hostName + 1 : hostPath;
         sprintf_s(output, outputSize,
-            "PONG|protocol=7|pluginVersion=%s|capabilities=%s|pid=%lu|host=%s|arch=x86|elevated=%s",
+            "PONG|protocol=8|pluginVersion=%s|capabilities=%s|pid=%lu|host=%s|arch=x86|elevated=%s",
             kPluginVersion, kCapabilities, GetCurrentProcessId(), hostName, IsHostElevated() ? "true" : "false");
     }
 
@@ -485,6 +485,7 @@ namespace
         api.loadProfile(effectiveProfile.c_str());
 
         int frameLimit = 0;
+        int frameLimitDenominator = 1;
         int syncLimiter = 0;
         int zoomRatio = 0;
         int positionX = 0;
@@ -494,6 +495,22 @@ namespace
         {
             sprintf_s(error, errorSize, "GetProfileProperty(FramerateLimit) failed");
             return false;
+        }
+        // RTSS stores a fractional limit as Limit/LimitDenominator (for example 59997/1000
+        // for 59.997 FPS). The API exposes the same pair as FramerateLimit and
+        // FramerateLimitDenominator. Fall back to denominator 1 only for integer limits so a
+        // missing denominator can never turn a fractional numerator into a bogus 59997 FPS.
+        if (!ReadIntProperty(api, "FramerateLimitDenominator", frameLimitDenominator) ||
+            frameLimitDenominator <= 0)
+        {
+            frameLimitDenominator = 1;
+            if (frameLimit > 1000)
+            {
+                sprintf_s(error, errorSize,
+                    "GetProfileProperty(FramerateLimitDenominator) failed for fractional limit %d",
+                    frameLimit);
+                return false;
+            }
         }
         if (!ReadIntProperty(api, "SyncLimiter", syncLimiter))
         {
@@ -539,8 +556,8 @@ namespace
 
         char head[4096] = {};
         sprintf_s(head,
-            "STATE|protocol=7|pluginVersion=%s|frameLimit=%d|syncLimiter=%d|zoomRatio=%d|positionPreset=%d|flags=%lu|profileCount=%d|truncated=%d|profile=%s|profileMissing=%s|activeHint=%s",
-            kPluginVersion, frameLimit, syncLimiter, zoomRatio, positionPreset, flags, appended,
+            "STATE|protocol=8|pluginVersion=%s|frameLimit=%d|frameLimitDenominator=%d|syncLimiter=%d|zoomRatio=%d|positionPreset=%d|flags=%lu|profileCount=%d|truncated=%d|profile=%s|profileMissing=%s|activeHint=%s",
+            kPluginVersion, frameLimit, frameLimitDenominator, syncLimiter, zoomRatio, positionPreset, flags, appended,
             truncated ? 1 : 0, UrlEncode(effectiveProfile).c_str(), UrlEncode(missingProfile).c_str(),
             UrlEncode(activeHint).c_str());
 
@@ -555,15 +572,70 @@ namespace
         return true;
     }
 
-    bool SetIntPropertyVerified(const RtssApi& api, const std::string& profile, const char* propertyName, int value, char* error, size_t errorSize)
+    bool SetIntProperty(const RtssApi& api, const char* propertyName, int value, char* error, size_t errorSize)
     {
-        api.loadProfile(profile.c_str());
         int mutableValue = value;
         if (!api.setProperty(propertyName, reinterpret_cast<LPBYTE>(&mutableValue), sizeof(mutableValue)))
         {
             sprintf_s(error, errorSize, "SetProfileProperty(%s) rejected value %d", propertyName, value);
             return false;
         }
+        return true;
+    }
+
+    bool SetFrameLimitVerified(const RtssApi& api, const std::string& profile, int numerator, int denominator,
+        char* error, size_t errorSize)
+    {
+        if (denominator <= 0 || numerator < 0 || numerator > 1000 * denominator)
+        {
+            sprintf_s(error, errorSize, "Invalid frame limit %d/%d", numerator, denominator);
+            return false;
+        }
+
+        api.loadProfile(profile.c_str());
+        // Write the denominator first so RTSS interprets the numerator on the final scale.
+        if (!SetIntProperty(api, "FramerateLimitDenominator", denominator, error, errorSize))
+        {
+            api.loadProfile(profile.c_str());
+            return false;
+        }
+        if (!SetIntProperty(api, "FramerateLimit", numerator, error, errorSize))
+        {
+            api.loadProfile(profile.c_str());
+            return false;
+        }
+
+        api.saveProfile(profile.c_str());
+        api.updateProfiles();
+        api.loadProfile(profile.c_str());
+
+        int readBackNumerator = 0;
+        int readBackDenominator = 0;
+        if (!ReadIntProperty(api, "FramerateLimit", readBackNumerator) ||
+            !ReadIntProperty(api, "FramerateLimitDenominator", readBackDenominator))
+        {
+            sprintf_s(error, errorSize, "Could not read back FramerateLimit/FramerateLimitDenominator");
+            return false;
+        }
+        // RTSS may reduce the fraction (60000/1000 becomes 60/1), so compare the effective
+        // ratio instead of the raw numerator and denominator.
+        if (readBackDenominator <= 0 ||
+            static_cast<long long>(readBackNumerator) * denominator !=
+                static_cast<long long>(numerator) * readBackDenominator)
+        {
+            sprintf_s(error, errorSize,
+                "FramerateLimit persistence verification failed: requested=%d/%d readBack=%d/%d",
+                numerator, denominator, readBackNumerator, readBackDenominator);
+            return false;
+        }
+        return true;
+    }
+
+    bool SetIntPropertyVerified(const RtssApi& api, const std::string& profile, const char* propertyName, int value, char* error, size_t errorSize)
+    {
+        api.loadProfile(profile.c_str());
+        if (!SetIntProperty(api, propertyName, value, error, errorSize))
+            return false;
 
         api.saveProfile(profile.c_str());
         api.updateProfiles();
@@ -674,6 +746,23 @@ namespace
         return ParseIntValue(request, legacyPrefix, minValue, maxValue, value);
     }
 
+    bool ReadFrameLimitRequest(const char* request, const RequestParams& params, int& numerator, int& denominator)
+    {
+        // The denominator is optional so old clients that only send a whole FPS value keep
+        // working. New clients send value=<numerator>|denominator=<1..1000>.
+        denominator = 1;
+        if (!TryGetIntParam(params, "value", 0, 1000000, numerator) &&
+            !ParseIntValue(request, "SET_FRAME_LIMIT|value=", 0, 1000, numerator))
+            return false;
+
+        std::string denominatorText;
+        if (TryGetParam(params, "denominator", denominatorText) &&
+            !TryGetIntParam(params, "denominator", 1, 1000, denominator))
+            return false;
+
+        return numerator >= 0 && numerator <= 1000 * denominator;
+    }
+
     BOOL CALLBACK CloseRtssWindowProc(HWND hWnd, LPARAM lParam)
     {
         DWORD owner = 0;
@@ -760,10 +849,16 @@ namespace
 
         int value = 0;
         bool changed = false;
-        if (_stricmp(command.c_str(), "SET_FRAME_LIMIT") == 0 &&
-            ReadRequestedValue(request, params, "SET_FRAME_LIMIT|value=", 0, 1000, value))
+        if (_stricmp(command.c_str(), "SET_FRAME_LIMIT") == 0)
         {
-            changed = SetIntPropertyVerified(api, profile, "FramerateLimit", value, error, sizeof(error));
+            int numerator = 0;
+            int denominator = 1;
+            if (!ReadFrameLimitRequest(request, params, numerator, denominator))
+            {
+                sprintf_s(response, responseSize, "ERROR|code=invalid_value|message=%s", request);
+                return;
+            }
+            changed = SetFrameLimitVerified(api, profile, numerator, denominator, error, sizeof(error));
         }
         else if (_stricmp(command.c_str(), "SET_SYNC_LIMITER") == 0 &&
             ReadRequestedValue(request, params, "SET_SYNC_LIMITER|value=", 0, 3, value))
@@ -814,7 +909,7 @@ namespace
         char startInfo[768] = {};
         BuildHostInfo(startInfo, sizeof(startInfo));
         LogLine(startInfo);
-        LogLine("Named pipe server started on RTSSGameBar.RTSSPlugin.v7. Profile-aware control backend v1.1.0.");
+        LogLine("Named pipe server started on RTSSGameBar.RTSSPlugin.v8. Profile-aware control backend v1.2.0.");
 
         while (WaitForSingleObject(g_stopEvent, 0) == WAIT_TIMEOUT)
         {
@@ -929,7 +1024,7 @@ RTSSGAMEBAR_PLUGIN_API BOOL Setup(HWND hWnd)
 
     MessageBoxA(
         hWnd,
-        "RTSS Game Bar integration plugin v1.1.0\n\n"
+        "RTSS Game Bar integration plugin v1.2.0\n\n"
         "This minimal client plugin exposes a user-scoped, command-whitelisted local bridge for Xbox Game Bar. "
         "RTSS profile mutations are executed inside RTSS and verified with read-back. Global and per-application "
         "profiles are supported; profile names are enumerated from RTSS.",

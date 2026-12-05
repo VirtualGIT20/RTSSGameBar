@@ -9,7 +9,7 @@ The project is designed around controller-first navigation and a lightweight run
 ## Features
 
 - Profile selector for Global or any RTSS application profile, with a best-effort hint for the profile that matches the running game.
-- Frame limiter for the selected profile with precise slider control.
+- Frame limiter for the selected profile with precise slider control, including fractional limits such as `59.997 FPS` when the `Fine step` option is enabled.
 - Common frame-rate presets: Unlimited, 30, 40, 60, 90, 120, 144, 165, 240, and 360 FPS.
 - RTSS limiter type selection.
 - Limiter and OSD enable/disable controls.
@@ -46,7 +46,7 @@ For a self-signed release, import the supplied public certificate into `LocalMac
 
 ```powershell
 Import-Certificate -FilePath .\RTSSGameBar-Signing.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
-Add-AppxPackage .\RTSSGameBar.Widget_1.0.3.0_x64.msix
+Add-AppxPackage .\RTSSGameBar.Widget_1.0.4.0_x64.msix
 ```
 
 After installation, open Xbox Game Bar and launch **RTSS Game Bar** from the widget menu. If Integration reports `Install` or `Update`, run that action once so the bundled RTSS plugin matches the widget.
@@ -87,9 +87,9 @@ RTSS Game Bar has no telemetry, analytics, account system, or network service. R
 
 ## Development status
 
-`v1.0.0` is the first public baseline. The current release is `v1.0.3`, using package version `1.0.3.0` with public package identity `VirtualGIT20.RTSSGameBar` and publisher `CN=VirtualGIT20`.
+`v1.0.0` is the first public baseline. The current release is `v1.0.4`, using package version `1.0.4.0` with public package identity `VirtualGIT20.RTSSGameBar` and publisher `CN=VirtualGIT20`.
 
-The public Widget/Helper IPC is protocol v20. The RTSS plugin IPC is protocol v7. The bundled RTSS integration plugin is v1.1.0.
+The public Widget/Helper IPC is protocol v21. The RTSS plugin IPC is protocol v8. The bundled RTSS integration plugin is v1.2.0.
 
 ## License
 

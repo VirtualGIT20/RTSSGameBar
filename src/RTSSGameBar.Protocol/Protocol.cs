@@ -8,11 +8,11 @@ namespace RTSSGameBar.Protocol
 {
     public static class ProtocolConstants
     {
-        public const int Version = 20;
-        public const string PipeName = "RTSSGameBar.v20";
-        public const string RtssPluginPipeName = "RTSSGameBar.RTSSPlugin.v7";
-        public const int RtssPluginProtocolVersion = 7;
-        public const string BundledPluginVersion = "1.1.0";
+        public const int Version = 21;
+        public const string PipeName = "RTSSGameBar.v21";
+        public const string RtssPluginPipeName = "RTSSGameBar.RTSSPlugin.v8";
+        public const int RtssPluginProtocolVersion = 8;
+        public const string BundledPluginVersion = "1.2.0";
         public const string GlobalProfile = "";
     }
 
@@ -79,6 +79,9 @@ namespace RTSSGameBar.Protocol
         [DataMember(Order = 4, EmitDefaultValue = false)] public string Profile { get; set; }
         [DataMember(Order = 5, EmitDefaultValue = false)] public int? IntValue { get; set; }
         [DataMember(Order = 6, EmitDefaultValue = false)] public bool? BoolValue { get; set; }
+        // Frame limits are decimal FPS (up to three fractional digits). RTSS stores them as a
+        // numerator/denominator pair; the helper keeps the wire value readable as a double.
+        [DataMember(Order = 7, EmitDefaultValue = false)] public double? DoubleValue { get; set; }
     }
 
     [DataContract]
@@ -113,7 +116,8 @@ namespace RTSSGameBar.Protocol
     {
         [DataMember(Order = 1)] public bool Installed { get; set; }
         [DataMember(Order = 2)] public bool Running { get; set; }
-        [DataMember(Order = 3, EmitDefaultValue = false)] public int? FrameLimit { get; set; }
+        // Decimal FPS; RTSS stores the underlying value as numerator/denominator.
+        [DataMember(Order = 3, EmitDefaultValue = false)] public double? FrameLimit { get; set; }
         [DataMember(Order = 4, EmitDefaultValue = false)] public bool? LimiterEnabled { get; set; }
         [DataMember(Order = 5, EmitDefaultValue = false)] public bool? OverlayVisible { get; set; }
         [DataMember(Order = 6, EmitDefaultValue = false)] public string Detail { get; set; }
